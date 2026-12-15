@@ -1,5 +1,5 @@
 import {scenarios,leadership} from './scenarios.js';
-import {replyExits} from './replies.js';
+import {replyExits, exitAllowed} from './replies.js';
 /** @typedef {import('./model').GameState} GameState */
 export const SAVE_KEY='otdel-zaboty:v1';
 export const initialMetrics={happiness:38,savings:0,engagement:42,initiatives:0,tension:18,helped:0};
@@ -57,10 +57,9 @@ export function replyOptions(state){
  if(!record?.interactive||record.exit||state.revealed===0)return [];
  const next=transcript(record)[state.revealed];
  if(next?.from!=='hr')return [];
- // Early objections about a different proposal should not mention the 47 reviewers.
+ // Exit replies must fit the chosen decision: no "47 reviewers" after a grade bump, no repeating the humane choice.
  const alternatives=(replyExits[record.scenarioId]||[]).flatMap((exit,option)=>
-  record.scenarioId==='salary'&&record.choiceId!=='review'&&option===0
-   ? [] : [{id:option,label:exit.label}]);
+  exitAllowed(exit,record.choiceId) ? [{id:option,label:exit.label}] : []);
  return [{id:'continue',label:next.text},...alternatives];
 }
 

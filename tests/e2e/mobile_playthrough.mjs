@@ -10,6 +10,9 @@ const { chromium } = require(`${os.homedir()}/.npm/_npx/fd3bca3c548369c0/node_mo
 
 const URL_ = process.argv[2] || 'http://localhost:3000/hr';
 const OFFSET = Number(process.argv[3] || 0);
+// REPLY: 'continue' — всегда идём по основной ветке; 'exit0'/'exit1' — в первой развилке реплик берём альтернативный ответ №0/№1.
+const REPLY = process.argv[4] || 'continue';
+const LABEL = process.env.LABEL || `${OFFSET}_${REPLY}`;
 const SHOTS = new URL('../../.temp/e2e/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
@@ -59,9 +62,13 @@ for (let n = 0; n < 25; n++) {
   const lay = await layoutCheck('chat#' + n);
   if (n === 0) Object.assign(firstLayout, { chatSmall: lay.small, chatPanel: lay.panelRatio });
   const choices = await page.$$('.decision-panel .choices button');
+  // Ветка зависит от номера обращения, а не от порядка: прогоны с OFFSET 0/1/2 покрывают все 75 веток.
+  const caseNo = await page.$eval('.case-id', e => parseInt(e.textContent.replace(/\D/g, ''), 10));
+  const branch = (caseNo + OFFSET) % choices.length;
   const t0 = Date.now();
-  await choices[(n + OFFSET) % choices.length].tap();
+  await choices[branch].tap();
   let last = -1, lastChange = Date.now(), firstLine = null, steps = 0;
+  const picks = [];
   while (true) {
     const st = await page.evaluate(() => ({
       n: document.querySelectorAll('.conversation-updates > *').length,
@@ -71,14 +78,36 @@ for (let n = 0; n < 25; n++) {
     }));
     if (st.n !== last) { if (last >= 0 && firstLine === null) firstLine = Date.now() - t0; last = st.n; lastChange = Date.now(); }
     if (st.done) break;
-    if (st.opts) { const o = await page.$$('.decision-panel .choices button'); await o[0].tap(); steps++; lastChange = Date.now(); await page.waitForTimeout(150); continue; }
+    if (st.opts) {
+      const o = await page.$$('.decision-panel .choices button');
+      const labels = await page.$$eval('.decision-panel .choices button', bs => bs.map(b => b.textContent.trim()));
+      // Развилка follow-up (Малые Пиздюлины) — по OFFSET; реплики — 0 = продолжить, 1.. = альтернативы.
+      const isFollowup = await page.$eval('.decision-panel', p => !!p.querySelector('[data-kind="followup"]') || p.textContent.includes('СОТРУДНИК ВОЗРАЖАЕТ'));
+      let idx = 0;
+      if (isFollowup || !REPLY.startsWith('exit')) idx = isFollowup ? OFFSET % o.length : 0;
+      else if (steps === 0) idx = Math.min(o.length - 1, 1 + Number(REPLY.slice(4)));
+      picks.push(labels[idx]?.slice(0, 50));
+      await o[idx].tap(); steps++; lastChange = Date.now(); await page.waitForTimeout(150); continue;
+    }
     if (Date.now() - lastChange > 4000) { issues.push(`шаг ${n}: переписка зависла на ${st.n} репликах (typing=${st.typing})`); break; }
     if (steps > 60) { issues.push(`шаг ${n}: бесконечный цикл`); break; }
     await page.waitForTimeout(100);
   }
   const caseTime = Date.now() - t0;
   const name = await page.$eval('.chat-header h1', e => e.textContent);
-  timings.push({ n, name, ms: caseTime, firstLine, replies: steps });
+  const tail = await page.evaluate(() => {
+    const ms = [...document.querySelectorAll('.conversation-updates > *')];
+    const empty = ms.filter(m => !m.textContent.trim()).length;
+    const clipped = ms.filter(m => m.scrollWidth > m.clientWidth + 2).length;
+    return { lines: ms.length, empty, clipped, last: ms.at(-1)?.textContent.trim().slice(0, 90), text: ms.map(m => m.textContent.trim().replace(/\s+/g, ' ')) };
+  });
+  // бабл не должен уходить за правый край экрана
+  const offscreen = await page.evaluate(() => [...document.querySelectorAll('.conversation-updates > *')].filter(m => m.getBoundingClientRect().right > innerWidth + 1).length);
+  if (offscreen) issues.push(`шаг ${n} ${name}: ${offscreen} сообщений за краем экрана`);
+  if (tail.empty) issues.push(`шаг ${n} ${name}: пустых сообщений ${tail.empty}`);
+  if (tail.clipped) issues.push(`шаг ${n} ${name}: текст вылезает в ${tail.clipped} сообщениях`);
+  await page.screenshot({ path: SHOTS + `case_${LABEL}_${String(caseNo).padStart(2, '0')}.png` });
+  timings.push({ n, caseNo, name, branch, ms: caseTime, firstLine, replies: steps, picks, ...tail });
   if (n === 0) await page.screenshot({ path: SHOTS + '03_resolved.png' });
   // после первого обращения ускоряем темп, как сделал бы повторный игрок
   if (n === 0) await page.tap('.game-footer button');
@@ -93,10 +122,19 @@ for (let n = 0; n < 25; n++) {
 await page.waitForSelector('.ending-screen', { timeout: 3000 }).catch(() => issues.push('финал не показан'));
 const ending = await page.$eval('.ending-screen h1', e => e.textContent).catch(() => null);
 await page.screenshot({ path: SHOTS + '05_ending.png' });
-// перезагрузка сохраняет финал
+// перезагрузка сохраняет финал; сейв кладём рядом со скринами для разбора
+const saveDump = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
+(await import('node:fs')).writeFileSync(SHOTS + `save_${LABEL}.json`, saveDump);
 await page.reload();
+await page.waitForSelector('.ending-screen h1', { timeout: 8000 }).catch(() => {});
 const endingAfterReload = await page.$eval('.ending-screen h1', e => e.textContent).catch(() => null);
+// кнопки финала: поделиться и новая игра
+const endButtons = await page.$$eval('.ending-screen button', bs => bs.map(b => b.textContent.trim()));
+await page.screenshot({ path: SHOTS + `ending_${LABEL}.png` });
+const newGame = await page.$('.ending-screen button:has-text("Нов"), .ending-screen button:has-text("Заново"), .ending-screen button:has-text("ещё")');
+if (newGame) { await newGame.tap(); await page.waitForSelector('.welcome-start, .inbox-screen', { timeout: 5000 }).catch(() => issues.push('новая игра не стартует')); }
+else issues.push('на финале нет кнопки новой игры: ' + endButtons.join(' | '));
 if (endingAfterReload !== ending) issues.push('после перезагрузки финал потерян');
 
-console.log(JSON.stringify({ ending, errors, issues, layout: firstLayout, timings }, null, 1));
+console.log(JSON.stringify({ ending, endButtons, errors, issues, layout: firstLayout, timings }, null, 1));
 await browser.close();

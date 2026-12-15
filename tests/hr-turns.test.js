@@ -7,6 +7,16 @@ import {
  inboxFor,selectCase,leaveCase,currentScenario,openingFor
 } from '../src/hr/engine.js';
 
+test('exit replies match the chosen decision',()=>{
+ const g={...freshGame(),started:true};
+ const labelsAfter=(id,choiceId)=>{
+  let game=skipToReply(choose(g,choiceId,true));
+  while(game.pending&&!replyOptions(game).length&&transcript(game.pending)[game.revealed])game=revealNext(game);
+  return replyOptions(game).slice(1).map(o=>o.label).join('|');
+ };
+ assert.ok(!labelsAfter('salary','grade').includes('оценщиков'));
+});
+
 test('each subsequent HR line waits, including after skipping and reloading',()=>{
  let previous={...freshGame(),started:true};
  for(const scenario of scenarios){
@@ -21,7 +31,9 @@ test('each subsequent HR line waits, including after skipping and reloading',()=
      assert.equal(skipToReply(game),game);
      assert.equal(closeCase(game),game);
      assert.deepEqual(restore(JSON.stringify(game)),game);
-     assert.ok(replyOptions(game).length>=2);
+     // After a humane decision the matching humane exit is hidden, so "continue" may be the only option.
+     assert.ok(replyOptions(game).length>=1);
+     assert.equal(replyOptions(game)[0].id,'continue');
      for(const reply of replyOptions(game).slice(1)){
       const diverted=sendReply(game,reply.id);
       const closed=closeCase(skipToReply(diverted));
