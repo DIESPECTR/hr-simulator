@@ -44,12 +44,14 @@ function noise({at=0,dur=0.05,vol=0.5,freq=1800,q=0.8}={}){
 const SOUNDS={
  tap:()=>tone(1400,{dur:0.035,type:'triangle',vol:0.35}),
  select:()=>{tone(880,{dur:0.05,type:'triangle',vol:0.4});tone(1320,{at:0.035,dur:0.06,type:'sine',vol:0.25});},
- send:()=>{tone(620,{dur:0.12,vol:0.45,glide:520});noise({dur:0.07,vol:0.12,freq:3200});},
+ // Soft rising "bloop" — same sine family and level as receive, no noise.
+ send:()=>{tone(740,{dur:0.08,vol:0.26,glide:220,attack:0.008});tone(1480,{at:0.05,dur:0.09,vol:0.12,attack:0.008});},
  receive:()=>{tone(1046,{dur:0.09,vol:0.35});tone(1568,{at:0.07,dur:0.14,vol:0.28});},
  system:()=>tone(520,{dur:0.16,type:'triangle',vol:0.3,glide:-60}),
  notify:()=>{tone(1318,{dur:0.12,vol:0.4});tone(1760,{at:0.11,dur:0.18,vol:0.32});},
  boss:()=>{tone(392,{dur:0.14,type:'triangle',vol:0.42});tone(311,{at:0.13,dur:0.22,type:'triangle',vol:0.38});},
- stamp:()=>{noise({dur:0.09,vol:0.55,freq:420,q:0.6});tone(140,{dur:0.12,type:'sine',vol:0.6,glide:-50});},
+ // Case closed: gentle two-note "done" chime with a light body, no thud/noise.
+ stamp:()=>{tone(330,{dur:0.08,type:'sine',vol:0.16,attack:0.01});tone(659,{dur:0.14,type:'triangle',vol:0.26,attack:0.008});tone(988,{at:0.07,dur:0.22,type:'sine',vol:0.22,attack:0.008});},
  achievement:()=>[784,988,1175,1568].forEach((f,i)=>tone(f,{at:i*0.07,dur:0.16,vol:0.28})),
  metric:()=>tone(1760,{dur:0.03,type:'sine',vol:0.15}),
  ending:()=>{[523,659,784].forEach((f,i)=>tone(f,{at:i*0.11,dur:0.3,type:'triangle',vol:0.3}));noise({at:0.36,dur:0.1,vol:0.5,freq:400});tone(110,{at:0.36,dur:0.25,vol:0.55,glide:-30});},
