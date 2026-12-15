@@ -39,7 +39,9 @@
 .tarot-face b{font-size:.68rem;line-height:1.15}.tarot-face span{font-size:.55rem;color:#b5a6d6}
 .tarot-text{min-width:0;font-size:.78rem;line-height:1.38;color:#3c3450}.tarot-text strong{display:block;font-size:.62rem;letter-spacing:.8px;text-transform:uppercase;color:#7a63a6;margin-bottom:3px}.tarot-text p{margin:0 0 4px}.tarot-text em{font-style:normal;font-weight:600}.tarot-text small{display:block;font-size:.68rem;color:#6f5f8c}
 .choices>button.choice-tarot{border-color:#b9a6d8;background:#fbf9fe}.tarot-tag{color:#7a63a6!important;font-weight:600}
-@keyframes tarotIn{from{opacity:0;transform:rotateY(70deg)}to{opacity:1;transform:none}}
+.tarot-in-chat{max-width:640px;margin:6px 0 14px 40px}
+@media(max-width:700px){.tarot-in-chat{margin:4px 0 12px 0}.game-main .decision-panel{max-height:64dvh;overscroll-behavior:contain}.tarot-button{padding:8px 12px;margin-bottom:8px}.tarot-button small{display:none}}
+@keyframes tarotIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
 @media(max-width:700px){.tarot-card{padding:8px;gap:9px}.tarot-face{flex-basis:64px}.tarot-text{font-size:.74rem}}
 
 /* Входящие: выбор обращения, «назад», уведомление о новом обращении */
